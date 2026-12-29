@@ -33,7 +33,8 @@ In this codelab, you build and verify a guarded software delivery pipeline on Go
 * `gcloud` CLI authenticated (`gcloud auth login` and `gcloud config set project <PROJECT_ID>`).
 * Python 3.12+ with `pytest` and `ruff` for local checks.
 
-Negative : Never run Cloud Run tests with `min-instances > 0` in a shared sandbox project. Keep `autoscaling.knative.dev/minScale: "0"` on both `staging` and `prod`.
+> aside negative
+> Never run Cloud Run tests with `min-instances > 0` in a shared sandbox project. Keep `autoscaling.knative.dev/minScale: "0"` on both `staging` and `prod`.
 
 ## Configure Feature-Branch Rules and Antigravity CLI Guardrails
 Duration: 0:05:00
@@ -93,7 +94,8 @@ print("Valid:", ok, "Errors:", errs)
 PY
 ```
 
-Positive : Always fail CI when `denied_actions` is non-empty or `response` is blank. The file `.github/workflows/feature-branch-ci.yml` is an optional reference workflow for learners who click **Use this template** later. On a real pull request, its `branch-and-tests` job runs automatically, while `agy-pr-review` runs only after you set the repository variables `GCP_WIF_PROVIDER`, `GCP_SA_EMAIL`, and `GCP_PROJECT_ID`.
+> aside positive
+> Always fail CI when `denied_actions` is non-empty or `response` is blank. The file `.github/workflows/feature-branch-ci.yml` is an optional reference workflow for learners who click **Use this template** later. On a real pull request, its `branch-and-tests` job runs automatically, while `agy-pr-review` runs only after you set the repository variables `GCP_WIF_PROVIDER`, `GCP_SA_EMAIL`, and `GCP_PROJECT_ID`.
 
 Confirm both guardrails match the expected output below:
 
@@ -122,7 +124,8 @@ Confirm that all `8` unit tests pass, zero `ruff` findings appear, and the scan 
 
 ![Terminal output showing 8 passing unit tests, clean ruff check, and zero static scan findings](images/antigravity-cli-cicd-cloudrun-local-checks.png)
 
-Positive : `app/Dockerfile` uses `python:3.12-alpine` as non-root user `10001` with only the Python 3.12 standard library. That keeps the image small (`~17 MB`) and avoids Debian base-image CVEs.
+> aside positive
+> `app/Dockerfile` uses `python:3.12-alpine` as non-root user `10001` with only the Python 3.12 standard library. That keeps the image small (`~17 MB`) and avoids Debian base-image CVEs.
 
 ## Enable APIs, IAM, and Cloud Build CI/CD
 Duration: 0:08:00
@@ -150,20 +153,28 @@ gcloud artifacts repositories create antigravity-cicd-repo \
 ```
 
 ### Grant Cloud Build and Cloud Deploy IAM roles
-Newer Google Cloud projects execute Cloud Build using `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` instead of the legacy `@cloudbuild.gserviceaccount.com` identity. Grant deployment and scan roles to the compute service account:
+Newer Google Cloud projects execute Cloud Build using `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` instead of the legacy `@cloudbuild.gserviceaccount.com` identity. Grant deployment and scan roles to the compute service account, and bind `roles/iam.serviceAccountUser` on that service account only:
 
 ```bash
 export COMP_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 for role in roles/artifactregistry.writer roles/clouddeploy.releaser \
             roles/clouddeploy.jobRunner roles/run.developer \
-            roles/iam.serviceAccountUser \
             roles/containeranalysis.occurrences.viewer \
-            roles/logging.logWriter roles/storage.admin; do
+            roles/logging.logWriter roles/cloudbuild.builds.builder; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
     --member="serviceAccount:${COMP_SA}" \
     --role="${role}" --quiet
 done
+
+gcloud iam service-accounts add-iam-policy-binding "${COMP_SA}" \
+  --member="serviceAccount:${COMP_SA}" \
+  --role="roles/iam.serviceAccountUser" \
+  --project="${PROJECT_ID}" \
+  --quiet
 ```
+
+> aside negative
+> This codelab uses the default Compute Engine service account in a temporary sandbox project to keep the steps short. For production pipelines, create a dedicated user-managed service account and set `executionConfigs` on each Cloud Deploy target instead.
 
 ### Apply Cloud Deploy pipeline and submit v1.0.0
 Replace `PROJECT_ID` and `REGION` in a temporary copy of `clouddeploy/targets.yaml`, apply the pipeline and targets, and submit `v1.0.0` via Cloud Build:
@@ -181,7 +192,8 @@ gcloud builds submit . \
   --substitutions=_REGION="${REGION}",_AR_REPO=antigravity-cicd-repo,_SERVICE=antigravity-demo-app,_APP_VERSION=v1.0.0,_PIPELINE=antigravity-cloudrun-pipeline,_RELEASE_NAME=rel-v1-0-0
 ```
 
-Negative : `gcloud artifacts docker images scan` requires the `local-extract` component that `cloud-sdk:slim` omits. `cloudbuild.yaml` instead enables Container Scanning on Artifact Registry and polls `--show-occurrences` until `FINISHED_SUCCESS`, failing on any `CRITICAL` CVE.
+> aside negative
+> `gcloud artifacts docker images scan` requires the `local-extract` component that `cloud-sdk:slim` omits. `cloudbuild.yaml` instead enables Container Scanning on Artifact Registry and polls `--show-occurrences` until `FINISHED_SUCCESS`, failing on any `CRITICAL` CVE.
 
 ### Verify Cloud Build and Artifact Registry
 Open **Cloud Build > History** in your `REGION` (`us-central1`) and confirm all five build steps show green checkmarks:
@@ -341,7 +353,8 @@ In **Cloud Run > antigravity-demo-prod > Revision History**, confirm `v1.0.0` se
 
 ![Cloud Run Revision History showing 100% traffic restored to v1.0.0 and 0% on v2.0.0](images/antigravity-cli-cicd-cloudrun-cloudrun-rollback-100.png)
 
-Positive : Both Cloud Run services stay authenticated by default (no `allUsers` invoker). To simulate a `5xx` alert yourself, run `curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <PROD_SERVICE_URL>/error`.
+> aside positive
+> Both Cloud Run services stay authenticated by default (no `allUsers` invoker). To simulate a `5xx` alert yourself, run `curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <PROD_SERVICE_URL>/error`.
 
 ## Clean Up Temporary Resources & Summary
 Duration: 0:03:00
