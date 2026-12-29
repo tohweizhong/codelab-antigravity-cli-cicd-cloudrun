@@ -5,11 +5,11 @@ environments: Web
 status: Draft
 feedback link: https://github.com/tohweizhong/codelab-antigravity-cli-cicd-cloudrun/issues
 authors: Weizhong Toh
-tags: cloud-run, cloud-build, cloud-deploy, antigravity-cli, canary
+keywords: docType:Codelab,category:Cloud,category:AiAndMachineLearning,product:GoogleCloud,product:CloudRun,product:CloudBuild,product:CloudDeploy,product:ArtifactRegistry,product:Antigravity,language:Python
 
 # Antigravity CLI, CI/CD, and Cloud Run Canary Pipeline
 
-## 1. Overview & Objectives
+## Overview & Objectives
 Duration: 0:03:00
 
 In this codelab, you build and verify a guarded software delivery pipeline on Google Cloud (default region `us-central1`). Every Cloud Run service uses `minScale: "0"` so idle compute costs stay near zero.
@@ -18,7 +18,7 @@ In this codelab, you build and verify a guarded software delivery pipeline on Go
 
 ### What you will learn
 * How to block direct commits to `main` and guard headless Antigravity CLI (`agy -p`) PR reviews against silent tool denials.
-* How to run unit tests, AST security scans, and Artifact Registry On-Demand Vulnerability Scans inside Cloud Build.
+* How to run unit tests, AST security scans, and Artifact Analysis Container Scanning inside Cloud Build.
 * How to gate production releases with Cloud Deploy `requireApproval: true`, roll out a 20% Cloud Run canary, and revert safely.
 * How to alert on Cloud Run `5xx` errors with Cloud Monitoring and remove all temporary cloud resources cleanly.
 
@@ -35,7 +35,7 @@ In this codelab, you build and verify a guarded software delivery pipeline on Go
 
 Negative : Never run Cloud Run tests with `min-instances > 0` in a shared sandbox project. Keep `autoscaling.knative.dev/minScale: "0"` on both `staging` and `prod`.
 
-## 2. Configure Feature-Branch Rules and Antigravity CLI Guardrails
+## Configure Feature-Branch Rules and Antigravity CLI Guardrails
 Duration: 0:05:00
 
 Feature branches prevent unreviewed code from reaching `main`. Headless Antigravity CLI (`agy -p`) reviews pull request diffs in read-only plan mode.
@@ -69,14 +69,22 @@ print("Valid:", ok, "Errors:", errs)
 PY
 ```
 
-Positive : Always fail CI when `denied_actions` is non-empty or `response` is blank. Refer to `.github/workflows/feature-branch-ci.yml` for the full GitHub Actions PR workflow.
+Positive : Always fail CI when `denied_actions` is non-empty or `response` is blank. In `.github/workflows/feature-branch-ci.yml`, `branch-and-tests` runs automatically on every pull request, while `agy-pr-review` runs once you set the repository variables `GCP_WIF_PROVIDER`, `GCP_SA_EMAIL`, and `GCP_PROJECT_ID`.
 
 Confirm both guardrails match the expected output below:
 
 ![Terminal output verifying feature-branch blocking and silent Antigravity CLI denial detection](images/antigravity-cli-cicd-cloudrun-branch-cli-guards.png)
 
-## 3. Run Local Tests and Static Security Scans
+## Run Local Tests and Static Security Scans
 Duration: 0:04:00
+
+Create a Python virtual environment if `pytest` and `ruff` are not installed yet:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install pytest==8.3.4 ruff==0.8.4
+```
 
 Run unit tests, lint checks, and AST secret scans locally before submitting code to Cloud Build.
 
@@ -86,16 +94,16 @@ ruff check app tests scripts
 python3 scripts/static_scan.py .
 ```
 
-Confirm that all `7` unit tests pass, zero `ruff` findings appear, and the scan prints `Static and secret scan passed with 0 findings.`
+Confirm that all `8` unit tests pass, zero `ruff` findings appear, and the scan prints `Static and secret scan passed with 0 findings.`
 
-![Terminal output showing 7 passing unit tests, clean ruff check, and zero static scan findings](images/antigravity-cli-cicd-cloudrun-local-checks.png)
+![Terminal output showing 8 passing unit tests, clean ruff check, and zero static scan findings](images/antigravity-cli-cicd-cloudrun-local-checks.png)
 
 Positive : `app/Dockerfile` uses `python:3.12-alpine` as non-root user `10001` with only the Python 3.12 standard library. That keeps the image small (`~17 MB`) and avoids Debian base-image CVEs.
 
-## 4. Enable APIs, IAM, and Cloud Build CI/CD
+## Enable APIs, IAM, and Cloud Build CI/CD
 Duration: 0:08:00
 
-Enable the required Google Cloud services, create an Artifact Registry repository in `us-central1` (or your chosen `REGION`), and grant IAM roles to the Cloud Build and Compute service accounts.
+Enable the required Google Cloud services, create an Artifact Registry repository in `us-central1` (or your chosen `REGION`), and grant IAM roles to the Compute Engine default service account.
 
 ```bash
 export PROJECT_ID="YOUR_PROJECT_ID"
@@ -108,7 +116,6 @@ gcloud services enable \
   clouddeploy.googleapis.com \
   containerscanning.googleapis.com \
   monitoring.googleapis.com \
-  ondemandscanning.googleapis.com \
   run.googleapis.com \
   --project="${PROJECT_ID}"
 
@@ -125,7 +132,7 @@ Newer Google Cloud projects execute Cloud Build using `<PROJECT_NUMBER>-compute@
 export COMP_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 for role in roles/artifactregistry.writer roles/clouddeploy.releaser \
             roles/clouddeploy.jobRunner roles/run.developer \
-            roles/iam.serviceAccountUser roles/ondemandscanning.admin \
+            roles/iam.serviceAccountUser \
             roles/containeranalysis.occurrences.viewer \
             roles/logging.logWriter roles/storage.admin; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
@@ -157,29 +164,31 @@ Open **Cloud Build > History** in your `REGION` (`us-central1`) and confirm all 
 
 ![Cloud Build summary showing all five steps passing for v1.0.0](images/antigravity-cli-cicd-cloudrun-cloudbuild-v1.png)
 
-Open **Artifact Registry > antigravity-cicd-repo > antigravity-demo-app** to inspect image sizes and Container Scanning results:
+Open **Artifact Registry > antigravity-cicd-repo > antigravity-demo-app** to inspect image sizes and Container Scanning results. At this stage you see `v1.0.0` (`v2.0.0` appears in the next step). Non-`CRITICAL` findings in the upstream base image still allow the build to pass because the gate blocks only `CRITICAL` CVEs:
 
 ![Artifact Registry showing v1.0.0 and v2.0.0 images scanned with Container Analysis](images/antigravity-cli-cicd-cloudrun-ar-scan.png)
 
-## 5. Approve Cloud Deploy and Verify the 20% Cloud Run Canary
+## Approve Cloud Deploy and Verify the 20% Cloud Run Canary
 Duration: 0:10:00
 
 Cloud Deploy automatically deploys `rel-v1-0-0` to `staging`, then pauses before `prod` because `requireApproval: true` is set on the `prod` target.
 
 ### Approve v1.0.0 baseline to production
+Wait until `rel-v1-0-0-to-staging-0001` reaches `SUCCEEDED` (about `20` to `30` seconds), then promote `rel-v1-0-0` to `prod`:
+
 ```bash
+gcloud deploy rollouts list \
+  --delivery-pipeline=antigravity-cloudrun-pipeline \
+  --release=rel-v1-0-0 \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}"
+
 gcloud deploy releases promote \
   --delivery-pipeline=antigravity-cloudrun-pipeline \
   --release=rel-v1-0-0 \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
   --quiet
-
-gcloud deploy rollouts list \
-  --delivery-pipeline=antigravity-cloudrun-pipeline \
-  --release=rel-v1-0-0 \
-  --region="${REGION}" \
-  --project="${PROJECT_ID}"
 ```
 
 Open **Cloud Deploy > Delivery pipelines > antigravity-cloudrun-pipeline** to confirm `staging` holds `rel-v1-0-0` and `prod` pauses at **1 pending** for manual approval:
@@ -233,7 +242,7 @@ gcloud deploy rollouts approve rel-v2-0-0-to-prod-0001 \
   --quiet
 ```
 
-Once the `canary-20` phase completes, inspect Cloud Run traffic splitting:
+Once the `canary-20` phase completes (about `20` to `30` seconds after approval), inspect Cloud Run traffic splitting:
 
 ```bash
 gcloud run services describe antigravity-demo-prod \
@@ -252,7 +261,7 @@ In **Cloud Run > antigravity-demo-prod > Revision History**, confirm the live `8
 
 ![Cloud Run Revision History showing 80% traffic on v1.0.0 and 20% traffic on v2.0.0](images/antigravity-cli-cicd-cloudrun-cloudrun-canary-80-20.png)
 
-## 6. Revert the Canary Rollout and Verify Cloud Monitoring Alerts
+## Revert the Canary Rollout and Verify Cloud Monitoring Alerts
 Duration: 0:08:00
 
 Create the Cloud Monitoring `5xx` alert policy and verify rolling back the 20% canary to `v1.0.0`.
@@ -264,7 +273,7 @@ gcloud monitoring policies create \
   --project="${PROJECT_ID}"
 ```
 
-Open **Monitoring > Alerting > Policies** and confirm `Cloud Run 5xx Error Alert - antigravity-demo-prod` is **Enabled** with a threshold of `> 0` over `60s`:
+Open **Monitoring > Alerting > Policies** and select **Cloud Run 5xx Error Alert - antigravity-demo-prod**. Confirm the **Policy details** page shows **Enabled** with a threshold of `> 0` over `60s`:
 
 ![Cloud Monitoring alert policy for Cloud Run 5xx count greater than zero over 60 seconds](images/antigravity-cli-cicd-cloudrun-monitoring-alert.png)
 
@@ -295,7 +304,7 @@ gcloud deploy rollouts approve rel-v1-0-0-to-prod-0002 \
   --quiet
 ```
 
-Confirm 100% of traffic returned to the `v1.0.0` revision:
+Wait about `20` to `30` seconds for the rollback rollout to finish, then confirm 100% of traffic returned to the `v1.0.0` revision:
 
 ```bash
 gcloud run services describe antigravity-demo-prod \
@@ -308,7 +317,9 @@ In **Cloud Run > antigravity-demo-prod > Revision History**, confirm `v1.0.0` se
 
 ![Cloud Run Revision History showing 100% traffic restored to v1.0.0 and 0% on v2.0.0](images/antigravity-cli-cicd-cloudrun-cloudrun-rollback-100.png)
 
-## 7. Clean Up Temporary Resources & Summary
+Positive : Both Cloud Run services stay authenticated by default (no `allUsers` invoker). To simulate a `5xx` alert yourself, run `curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <PROD_SERVICE_URL>/error`.
+
+## Clean Up Temporary Resources & Summary
 Duration: 0:03:00
 
 Delete every temporary Cloud Monitoring policy, Cloud Deploy pipeline and target, Cloud Run service, and Artifact Registry repository when verification finishes.

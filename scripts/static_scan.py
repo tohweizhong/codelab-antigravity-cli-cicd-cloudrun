@@ -16,13 +16,14 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 FORBIDDEN_CALLS = {"eval", "exec"}
+EXCLUDED_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
 
 
 def scan_directory(root: pathlib.Path) -> list[str]:
     """Scan Python and config files for secrets and unsafe dynamic execution."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
+        if not path.is_file() or EXCLUDED_DIRS.intersection(path.parts):
             continue
         if path.suffix not in {".py", ".yaml", ".yml", ".json", ".sh", ".md"}:
             continue

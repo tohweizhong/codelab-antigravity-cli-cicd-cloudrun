@@ -43,7 +43,7 @@ jobs:
           python3 scripts/static_scan.py .
 
   agy-pr-review:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && vars.GCP_WIF_PROVIDER != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

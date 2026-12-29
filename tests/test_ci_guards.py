@@ -43,6 +43,13 @@ def test_static_scan_catches_eval_and_shell_true(tmp_path: pathlib.Path) -> None
     assert len(findings) == 2
 
 
+def test_static_scan_skips_virtualenv(tmp_path: pathlib.Path) -> None:
+    venv_file = tmp_path / ".venv" / "lib" / "pkg.py"
+    venv_file.parent.mkdir(parents=True)
+    venv_file.write_text("eval('ignored')\n", encoding="utf-8")
+    assert scan_directory(tmp_path) == []
+
+
 def test_feature_branch_script_blocks_main_and_allows_feat() -> None:
     script = ROOT / "scripts" / "check_feature_branch.sh"
     blocked = subprocess.run(["bash", str(script), "main"], capture_output=True, text=True, check=False)

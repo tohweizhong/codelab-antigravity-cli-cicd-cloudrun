@@ -37,8 +37,11 @@ Merge to main / Cloud Build (us-central1)
 | `cloudbuild.yaml` | Cloud Build pipeline for tests, scans, image build/push, Artifact Registry vulnerability scan, and Cloud Deploy release. |
 | `clouddeploy/` | Delivery pipeline (`20%` Cloud Run canary), `staging` and `prod` (`requireApproval: true`) targets, Skaffold manifest, and Cloud Run services (`minScale: "0"`). |
 | `monitoring/alert-policy.json` | Cloud Monitoring alert policy triggering on `run.googleapis.com/request_count` with `response_code_class="5xx"`. |
+| `images/` | Verified architecture diagram, terminal outputs, and masked `us-central1` Cloud Console screenshots. |
+| `.gcloudignore` | Excludes `.git/`, `.venv/`, `images/`, and `CODELAB.md` from `gcloud builds submit` uploads. |
 | `CODELAB.md` | Seven-step CLaaT interactive codelab walking through the full setup, canary, revert, alerting, and cleanup. |
+| `LICENSE` | Apache License 2.0. |
 
 ## Quick Start
 
-See [CODELAB.md](CODELAB.md) for the full seven-step walkthrough, including IAM prerequisites (note that newer GCP projects execute Cloud Build using `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com`), canary verification, rollback, and `scripts/cleanup.sh`.
+Click **Use this template** on GitHub (or clone this repository), then follow [CODELAB.md](CODELAB.md) for the full seven-step walkthrough, including IAM prerequisites (note that newer GCP projects execute Cloud Build using `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com`), canary verification, rollback, and `scripts/cleanup.sh`.
