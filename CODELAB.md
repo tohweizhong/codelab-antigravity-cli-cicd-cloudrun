@@ -38,7 +38,9 @@ Negative : Never run Cloud Run tests with `min-instances > 0` in a shared sandbo
 ## Configure Feature-Branch Rules and Antigravity CLI Guardrails
 Duration: 0:05:00
 
-Feature branches prevent unreviewed code from reaching `main`. Headless Antigravity CLI (`agy -p`) reviews pull request diffs in read-only plan mode.
+Feature branches stop unreviewed code from reaching `main`. Headless Antigravity CLI (`agy -p`) reviews pull request diffs in read-only plan mode.
+
+In this codelab, you run both guardrail checks **locally** in your terminal. You do not need to open a pull request or watch GitHub Actions.
 
 ### Clone the reference repository
 Clone the `codelab-antigravity-cli-cicd-cloudrun` repository (or click **Use this template** on GitHub) and enter the folder:
@@ -46,6 +48,28 @@ Clone the `codelab-antigravity-cli-cicd-cloudrun` repository (or click **Use thi
 ```bash
 git clone https://github.com/tohweizhong/codelab-antigravity-cli-cicd-cloudrun.git
 cd codelab-antigravity-cli-cicd-cloudrun
+```
+
+### Explore the repository layout
+Inspect the project folders before running the scripts:
+
+```text
+codelab-antigravity-cli-cicd-cloudrun/
+├── .gemini/antigravity-cli/settings.json     # Read-only Antigravity CLI permissions
+├── .github/workflows/feature-branch-ci.yml   # Optional GitHub Actions PR workflow
+├── app/                                      # Python 3.12 HTTP service and Alpine Dockerfile
+├── tests/                                    # Unit tests for app routes and CI guards (8 tests)
+├── scripts/
+│   ├── check_feature_branch.sh               # Rejects main/master, requires feat|fix|chore|ci/*
+│   ├── agy_pr_review.py                      # Fails CI on silent agy -p tool denials
+│   ├── static_scan.py                        # AST and secret hygiene scan
+│   └── cleanup.sh                            # Deletes all temporary lab resources
+├── cloudbuild.yaml                           # 5-step Cloud Build + Container Scanning pipeline
+├── clouddeploy/                              # Delivery pipeline, staging/prod targets, Skaffold
+├── monitoring/alert-policy.json              # Cloud Run 5xx alert policy
+├── images/                                   # Codelab screenshots and diagram
+├── pyproject.toml                            # pytest and ruff configuration
+└── LICENSE                                   # Apache License 2.0
 ```
 
 ### Verify feature-branch naming rules
@@ -69,7 +93,7 @@ print("Valid:", ok, "Errors:", errs)
 PY
 ```
 
-Positive : Always fail CI when `denied_actions` is non-empty or `response` is blank. In `.github/workflows/feature-branch-ci.yml`, `branch-and-tests` runs automatically on every pull request, while `agy-pr-review` runs once you set the repository variables `GCP_WIF_PROVIDER`, `GCP_SA_EMAIL`, and `GCP_PROJECT_ID`.
+Positive : Always fail CI when `denied_actions` is non-empty or `response` is blank. The file `.github/workflows/feature-branch-ci.yml` is an optional reference workflow for learners who click **Use this template** later. On a real pull request, its `branch-and-tests` job runs automatically, while `agy-pr-review` runs only after you set the repository variables `GCP_WIF_PROVIDER`, `GCP_SA_EMAIL`, and `GCP_PROJECT_ID`.
 
 Confirm both guardrails match the expected output below:
 
